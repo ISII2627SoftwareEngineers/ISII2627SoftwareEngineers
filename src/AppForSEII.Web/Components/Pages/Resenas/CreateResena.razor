@@ -1,0 +1,178 @@
+@page "/resenas/createresena"
+@using AppForSEII.Web.API
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using System.Text.Json
+@using AppForSEII.Web.Components.Shared
+@inject AppForSEII.Web.API.AppForSEIIAPIClient apiservice
+
+@inject ResenaStateContainer resenaState
+@inject NavigationManager Navigation
+
+@attribute [Authorize]
+
+<h3>Crear Reseña</h3>
+<EditForm Model="resena" OnValidSubmit="OpenDialog">
+
+    <DataAnnotationsValidator />
+    <ValidationSummary class="row alert alert-danger" id="ValidationError" />
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="row alert alert-danger" role="alert" id="MessageError">
+            @message
+        </div>
+    }
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="resena.Nombre" class="form-control" id="Nombre" />
+                <label for="Nombre">Nombre</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="resena.Apellidos" class="form-control" id="Apellidos" />
+                <label for="Apellidos">Apellidos</label>
+            </div>
+        </div>
+    </div>
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="resena.Telefono" class="form-control" id="Telefono" />
+                <label for="Telefono">Teléfono</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="resena.Direccion" class="form-control" id="Direccion" />
+                <label for="Direccion">Dirección</label>
+            </div>
+        </div>
+    </div>
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="resena.TituloResena" class="form-control" id="TituloResena" />
+                <label for="TituloResena">Título de la Reseña</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating">
+                <button class="btn btn-primary" type="submit" id="Submit">
+                    Guardar reseña
+                </button>
+            </div>
+        </div>
+    </div>
+</EditForm>
+<p></p>
+<h4>Detalle de la reseña</h4>
+<p>
+    <button class="btn btn-outline-primary" type="button" @onclick="ModifyResenaItems" id="ModifyLibros">
+        Modificar libros
+    </button>
+</p>
+<div class="mh-100 table-responsive">
+    <table class="table table-condensed table-hover" id="TableOfResenaItems">
+        <thead>
+            <tr>
+                <th>Título</th>
+                <th>Editorial</th>
+                <th>Tipo de Libro</th>
+                <th>Calificación (1-5)</th>
+                <th>Descripción</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in resena.ResenaItems)
+            {
+                <tr id="LibroData_@item.Titulo">
+                    <td>@item.Titulo</td>
+                    <td>@item.Editorial</td>
+                    <td>@item.TipoLibro</td>
+                    <td><InputNumber @bind-Value="item.Calificacion" class="form-control" min="1" max="5" id="@($"calificacion_{item.LibroId}")" /></td>
+                    <td><InputText @bind-Value="item.Descripcion" class="form-control" id="@($"descripcion_{item.LibroId}")" /></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@* Diálogo modal para confirmar si el usuario quiere guardar la reseña *@
+@if (DialogIsOpen)
+{
+    <Dialog Caption="Crear reseña"
+            Message="¿Quieres guardar la reseña de los libros seleccionados?"
+            OnClose="@OnDialogClose"
+            Type=Dialog.Category.SaveNot>
+    </Dialog>
+}
+
+@code {
+    private ResenaForCreateDTO resena => resenaState.Resena;
+
+    private bool DialogIsOpen;
+    private bool OkCancel = false; // ok=true cancel=false
+    private string message = "";
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? authenticationState { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (authenticationState is not null)
+        {
+            var authState = await authenticationState;
+            var user = authState?.User;
+
+            if (user?.Identity is not null && user.Identity.IsAuthenticated)
+            {
+                resena.UsuarioUserName = user.Identity.Name;
+            }
+        }
+    }
+
+    private void OpenDialog()
+    {
+        DialogIsOpen = true;
+    }
+
+    private void ModifyResenaItems()
+    {
+        Navigation.NavigateTo("/resenas/listlibrospararesenar");
+    }
+
+    private async Task OnDialogClose(bool isOk)
+    {
+        OkCancel = isOk;
+        DialogIsOpen = false;
+        if (OkCancel)
+        {
+            if (resena.ResenaItems.Count() > 0)
+            {
+                try
+                {
+                    var resenaCreada = await apiservice.CreateResenaAsync(resena);
+                    resenaState.ResenaProcessed();
+                    Navigation.NavigateTo($"/resenas/detailresena?ResenaID={resenaCreada.Id}");
+                }
+                catch (AppForSEII.Web.API.ApiException<AppForSEII.Web.API.ValidationProblemDetails> apiexceptionvalidation)
+                {
+                    message = "Error while processing your request, please try again later!";
+
+                    if (apiexceptionvalidation.Result.Errors.Values != null)
+                    {
+                        message = "";
+                        foreach (var errors in apiexceptionvalidation.Result.Errors.Values)
+                            message = string.Join("(*) ", message, string.Join(" (*) ", errors));
+                    }
+                }
+                catch (AppForSEII.Web.API.ApiException)
+                {
+                    message = "Error while processing your request, please try again later!";
+                }
+            }
+        }
+    }
+}

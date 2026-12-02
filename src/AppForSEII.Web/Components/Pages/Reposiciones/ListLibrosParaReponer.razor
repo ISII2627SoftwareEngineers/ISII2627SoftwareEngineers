@@ -1,0 +1,186 @@
+@page "/reposiciones/listlibrosparareponer"
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+
+@inject ILogger<ListLibrosParaReponer> logger
+@inject AppForSEIIAPIClient apiservice
+@inject ReposicionStateContainer reposicionState
+@inject NavigationManager navigation
+
+@attribute [Authorize]
+
+<PageTitle>Reponer libros</PageTitle>
+
+<h3>Seleccionar libros para reponer</h3>
+<div class="container-fluid">
+
+    @* 1. Mensajes de error / aviso *@
+    @if (!string.IsNullOrEmpty(messageError))
+    {
+        <div class="row alert alert-danger" role="alert" id="MessageError">
+            @messageError
+        </div>
+    }
+
+    @* 2. Resumen del carrito y acciones (flujo alternativo 2: botón desactivado si no hay libros) *@
+    <div class="row">
+        <div class="d-flex justify-content-between">
+            <div><b>Libros seleccionados:</b> @reposicion.ReposicionItems.Count</div>
+            <div>
+                <button class="btn btn-outline-primary" id="showReposicionCart" @onclick="@ToggleReposicionCart">
+                    Carrito: @reposicionState.PrecioTotal.ToString("0.00") €
+                </button>
+            </div>
+            <button class="btn btn-primary" id="Reponer" @onclick="@ReponerLibros" disabled="@reponerButtonDisabled">
+                Reponer libros
+            </button>
+        </div>
+    </div>
+
+    @* 3. Filtros (flujo alternativo 1: filtrar por género y autor) *@
+    <div class="row">
+        <p></p>
+        <h5>Filtrar libros</h5>
+        <div class="input-group">
+            <div class="input-group-prepend">
+                <span class="input-group-text">Género</span>
+            </div>
+            <input type="text" class="form-control" @bind="libroGenero" id="libroGenero" />
+
+            <div class="input-group-prepend">
+                <span class="input-group-text">Autor</span>
+            </div>
+            <input type="text" class="form-control" @bind="libroAutor" id="libroAutor" />
+
+            <div class="input-group-append">
+                <button class="btn btn-outline-primary" id="searchLibros" @onclick="@SearchLibros">Buscar libros</button>
+            </div>
+        </div>
+    </div>
+
+    @* 4. Resultados + carrito *@
+    <div class="d-flex justify-content-between">
+        <div class="container-fluid">
+            @if (libros.Count == 0)
+            {
+                @* Flujo alternativo 0: no hay libros disponibles *@
+                <p id="NoLibros"><em>No hay libros agotados disponibles para reponer</em></p>
+            }
+            else
+            {
+                <div class="mh-100 table-responsive">
+                    <table class="table table-condensed table-hover" id="TableOfLibros">
+                        <thead>
+                            <tr>
+                                <th>Título</th>
+                                <th>Género</th>
+                                <th>Autor</th>
+                                <th>Fecha de lanzamiento</th>
+                                <th>Precio de reposición</th>
+                                <th>Reponer</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var libro in libros)
+                            {
+                                <tr id="LibroData_@libro.Titulo">
+                                    <td>@libro.Titulo</td>
+                                    <td>@libro.Genero</td>
+                                    <td>@libro.Autor</td>
+                                    <td>@libro.FechaLanzamiento.DateTime.ToShortDateString()</td>
+                                    <td>@libro.PrecioReposicion.ToString("0.00") €</td>
+                                    <td>
+                                        <button class="btn btn-outline-secondary" id="libroToReponer_@libro.Titulo" @onclick="@(() => AddLibro(libro))">Añadir</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        @if (showReposicionCart)
+        {
+            <div class="col-md-3">
+                <div class="d-grid gap-2">
+                    <h4>Carrito de reposición</h4>
+                    @foreach (ReposicionItemDTO item in reposicion.ReposicionItems)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" id="LibroSelected_@item.TituloLibro" @onclick="@(() => RemoveReposicionItem(item))">
+                            @item.TituloLibro (@item.Cantidad uds.)
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+</div>
+
+@code {
+
+    private ICollection<LibroParaReponerDTO> libros { get; set; } = new List<LibroParaReponerDTO>();
+
+    // Filtros (género y autor)
+    private string? libroGenero;
+    private string? libroAutor;
+
+    private string messageError = string.Empty;
+    private bool showReposicionCart = false;
+
+    private ReposicionForCreateDTO reposicion => reposicionState.Reposicion;
+    private bool reponerButtonDisabled => reposicion.ReposicionItems.Count == 0;
+
+    private void ToggleReposicionCart()
+    {
+        showReposicionCart = !showReposicionCart;
+    }
+
+    private void AddLibro(LibroParaReponerDTO libro)
+    {
+        reposicionState.AddLibroToReposicion(libro);
+    }
+
+    private void RemoveReposicionItem(ReposicionItemDTO item)
+    {
+        reposicionState.RemoveReposicionItem(item);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchLibros();
+    }
+
+    protected async Task SearchLibros()
+    {
+        messageError = string.Empty;
+
+        // Si los campos están vacíos enviamos null para no filtrar
+        string? genero = string.IsNullOrWhiteSpace(libroGenero) ? null : libroGenero.Trim();
+        string? autor = string.IsNullOrWhiteSpace(libroAutor) ? null : libroAutor.Trim();
+
+        try
+        {
+            libros = await apiservice.GetLibrosParaReponerAsync(genero, autor);
+        }
+        catch (ApiException ex)
+        {
+            libros = new List<LibroParaReponerDTO>();
+            logger.LogError(ex, "Error! There was an error while connecting to the GetLibrosParaReponerAsync service");
+        }
+        catch (HttpRequestException ex)
+        {
+            libros = new List<LibroParaReponerDTO>();
+            messageError = "No se ha podido conectar con la API";
+            logger.LogError(ex, "Error! The API is not reachable");
+        }
+
+        StateHasChanged();
+    }
+
+    private void ReponerLibros()
+    {
+        navigation.NavigateTo("/reposiciones/createreposicion");
+    }
+}

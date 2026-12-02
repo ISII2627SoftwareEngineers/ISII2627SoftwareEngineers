@@ -103,6 +103,49 @@
         </div>
     </div>
 
+@if (compra.MetodoDePago == 3)
+{
+    @* Visa: número de tarjeta y fecha de caducidad *@
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="numeroTarjeta" class="form-control" id="NumeroTarjeta" />
+                <label for="NumeroTarjeta">Número de tarjeta</label>
+            </div>
+        </div>
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputDate @bind-Value="fechaCaducidad" class="form-control" id="FechaCaducidad" />
+                <label for="FechaCaducidad">Fecha de caducidad</label>
+            </div>
+        </div>
+    </div>
+}
+else if (compra.MetodoDePago == 1)
+{
+    @* GooglePay: email *@
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="emailGooglePay" class="form-control" id="EmailGooglePay" />
+                <label for="EmailGooglePay">Email de GooglePay</label>
+            </div>
+        </div>
+    </div>
+}
+else if (compra.MetodoDePago == 2)
+{
+    @* PayPal: número de teléfono *@
+    <div class="row g-2">
+        <div class="col-md">
+            <div class="form-floating mb-3">
+                <InputText @bind-Value="numeroTelefonoPayPal" class="form-control" id="NumeroTelefonoPayPal" />
+                <label for="NumeroTelefonoPayPal">Número de teléfono de PayPal</label>
+            </div>
+        </div>
+    </div>
+}
+
     @* Botón de Comprar: desactivado si no hay libros en el carrito *@
     <div class="row">
         <div class="col">
@@ -209,6 +252,13 @@ else
 
     // Mensaje de error que se muestra en el formulario
     private string message = string.Empty;
+
+    // Datos adicionales del método de pago: solo sirven para rellenarlos en pantalla.
+    // No forman parte del CompraForCreateDTO, así que no se envían a la API ni se guardan.
+    private string? numeroTarjeta;          // Visa
+    private DateTime? fechaCaducidad;       // Visa
+    private string? emailGooglePay;         // GooglePay
+    private string? numeroTelefonoPayPal;   // PayPal
 
     // Estado de autenticación (se usa en el punto 8)
     [CascadingParameter]

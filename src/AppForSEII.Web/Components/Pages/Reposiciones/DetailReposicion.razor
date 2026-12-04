@@ -1,0 +1,106 @@
+@page "/reposiciones/detailreposicion"
+@using AppForSEII.Web.API
+@using Microsoft.AspNetCore.Authorization
+
+@inject AppForSEIIAPIClient apiservice
+@inject ILogger<DetailReposicion> logger
+
+@attribute [Authorize(Roles="Administrator")]
+
+<PageTitle>Detalle de Reposición</PageTitle>
+
+<h3>Detalle de la Reposición</h3>
+
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger" role="alert" id="ErrorsShown">
+        @error
+    </div>
+}
+else if (reposicion == null)
+{
+    <p><em>Cargando detalles de la reposición...</em></p>
+}
+else
+{
+    <div class="container-fluid">
+        @* Cabecera con los datos del usuario y de la operación *@
+        <table class="table table-borderless table-sm" id="ReposicionDetailsTable">
+            <tr>
+                <th>Nombre y Apellidos</th>
+                <td id="NombreApellidos">@reposicion.NombreUsuario @reposicion.Apellidos</td>
+            </tr>
+            <tr>
+                <th>Teléfono</th>
+                <td id="TelefonoUsuario">@reposicion.TelefonoUsuario</td>
+            </tr>
+            <tr>
+                <th>Método de Pago</th>
+                <td id="MetodoPago">@reposicion.MetodoPago</td>
+            </tr>
+            <tr>
+                <th>Fecha de Reposición</th>
+                <td id="FechaReposicion">@reposicion.FechaReposicion.DateTime.ToString("dd/MM/yyyy HH:mm:ss")</td>
+            </tr>
+        </table>
+
+        <h4>Libros repuestos</h4>
+
+        @* Tabla con el desglose de libros repuestos *@
+        <table class="table table-condensed table-hover" id="LibrosRepuestosTable">
+            <thead>
+                <tr>
+                    <th>Título</th>
+                    <th>Autor</th>
+                    <th>Cantidad Repuesta</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (ReposicionItemDTO item in reposicion.ReposicionItems)
+                {
+                    <tr id="ReposicionItem_@item.TituloLibro">
+                        <td>@item.TituloLibro</td>
+                        <td>@item.Autor</td>
+                        <td>@item.Cantidad</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="2" class="text-end">Precio Total:</th>
+                    <td id="PrecioTotal"><strong>@reposicion.PrecioTotal.ToString("0.00") €</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public int ReposicionID { get; set; }
+
+    private ReposicionDetailsDTO? reposicion;
+    private string error = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            reposicion = await apiservice.GetReposicionDetailsAsync(ReposicionID);
+            error = string.Empty;
+        }
+        catch (ApiException ex)
+        {
+            reposicion = null;
+            error = $"Error! No se ha encontrado la reposición con ID {ReposicionID}.";
+            logger.LogError(ex, "Error al obtener los detalles de la reposición {Id}", ReposicionID);
+        }
+        catch (HttpRequestException ex)
+        {
+            reposicion = null;
+            error = "Error! No se ha podido conectar con el servidor.";
+            logger.LogError(ex, "Error de conexión con la API al consultar detalles de reposición");
+        }
+    }
+}

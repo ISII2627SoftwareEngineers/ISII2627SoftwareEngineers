@@ -7,7 +7,7 @@
 @inject ReposicionStateContainer reposicionState
 @inject NavigationManager navigation
 
-@attribute [Authorize]
+@attribute [Authorize(Roles="Administrator")]
 
 <PageTitle>Reponer libros</PageTitle>
 
